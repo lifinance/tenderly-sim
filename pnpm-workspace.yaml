@@ -8,7 +8,3 @@ allowBuilds:
   '@parcel/watcher': false
   '@swc/core': false
   es5-ext: false
-
-minimumReleaseAgeExclude:
-  # @lifi/types 20.3.0 is younger than minimumReleaseAge; remove once it is older
-  - '@lifi/types@20.3.0'

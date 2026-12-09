@@ -10,4 +10,4 @@ allowBuilds:
   es5-ext: false
 
 minimumReleaseAgeExclude:
-  - '@lifi/types@20.3.0'
+  - '@lifi/*'

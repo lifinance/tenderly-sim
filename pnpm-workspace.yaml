@@ -10,4 +10,5 @@ allowBuilds:
   es5-ext: false
 
 minimumReleaseAgeExclude:
-  - '@lifi/*'
+  # @lifi/types 20.3.0 is younger than minimumReleaseAge; remove this entry after 2026-12-16
+  - '@lifi/types@20.3.0'

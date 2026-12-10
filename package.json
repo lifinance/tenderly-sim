@@ -62,7 +62,6 @@
   "packageManager": "pnpm@12.23.0",
   "dependencies": {
     "@lifi/types": "19.0.0",
-    "axios": "^1.20.0",
     "memoizee": "^0.4.17",
     "pino": "^10.3.1"
   }

@@ -342,6 +342,28 @@ describe('getTokenOverwrite', () => {
     expect(fast.status).toBe('rejected')
     expect(slow.status).toBe('fulfilled')
   })
+
+  it('falls through to project lookup when public states is null', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.includes('public-contracts')) {
+        return { data: { language: 'solidity', data: { states: null } } }
+      }
+      return { data: { contract: { data: { states } } } }
+    })
+
+    await getTokenOverwrite(config())(overwriteParams('0xfff3'))
+
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects invalid timeoutMs before starting any HTTP lookup', async () => {
+    await expect(
+      getTokenOverwrite({ ...config(), timeoutMs: -1 })(
+        overwriteParams('0xfff4')
+      )
+    ).rejects.toBeInstanceOf(RangeError)
+    expect(get).not.toHaveBeenCalled()
+  })
 })
 
 describe('simulate options', () => {

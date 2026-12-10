@@ -71,7 +71,7 @@ const extractMappingInfo = (
   contract: TenderlyContract | undefined
 ): PartialMappingInfo | undefined => {
   const states = contract?.data?.states
-  if (states === undefined) return undefined
+  if (!Array.isArray(states)) return undefined
 
   const allowLocal = isDirectSolidityContract(contract!)
   const approval = findMapping(states, knownAllowanceMappings, allowLocal)
@@ -133,9 +133,6 @@ const raceWithTimeout = <T>(
   timeoutMs?: number
 ): Promise<T> => {
   if (timeoutMs === undefined || timeoutMs === 0) return promise
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
-    return Promise.reject(new RangeError(`Invalid timeoutMs: ${timeoutMs}`))
-  }
 
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
@@ -183,11 +180,22 @@ const throwMissingMappingError = (
   })
 }
 
+const assertValidTimeoutMs = (timeoutMs?: number): void => {
+  if (
+    timeoutMs !== undefined &&
+    (!Number.isFinite(timeoutMs) || timeoutMs < 0)
+  ) {
+    throw new RangeError(`Invalid timeoutMs: ${timeoutMs}`)
+  }
+}
+
 const resolveTokenMappings = async (
   tenderlyConfig: TenderlyConfig,
   chainId: number,
   tokenImplementationAddress: Lowercase<string>
 ): Promise<ResolvedTokenMappings> => {
+  assertValidTimeoutMs(tenderlyConfig.timeoutMs)
+
   const sharedPromise = cachedMappingInfo(
     tenderlyConfig,
     chainId,

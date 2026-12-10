@@ -8,3 +8,14 @@ allowBuilds:
   '@parcel/watcher': false
   '@swc/core': false
   es5-ext: false
+
+minimumReleaseAgeExclude:
+  - '@tsrs/darwin-arm64@7.1.0-rc.3'
+  - '@tsrs/darwin-x64@7.1.0-rc.3'
+  - '@tsrs/linux-arm64-gnu@7.1.0-rc.3'
+  - '@tsrs/linux-arm64-musl@7.1.0-rc.3'
+  - '@tsrs/linux-x64-gnu@7.1.0-rc.3'
+  - '@tsrs/linux-x64-musl@7.1.0-rc.3'
+  - '@tsrs/win32-arm64@7.1.0-rc.3'
+  - '@tsrs/win32-x64@7.1.0-rc.3'
+  - tsrs@7.1.0-rc.3

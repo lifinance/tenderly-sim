@@ -21,7 +21,7 @@
   ],
   "scripts": {
     "prepare": "husky",
-    "build": "tsc --project tsconfig.build.json && pnpm resolve-tspaths",
+    "build": "tsrs --project tsconfig.build.json && pnpm resolve-tspaths",
     "demo": "node -r ts-node/register src/demo.ts",
     "clean": "rm -rf ./build",
     "test": "jest",
@@ -29,7 +29,7 @@
     "test:int": "pnpm test .int.spec.ts",
     "lint": "oxlint --type-aware",
     "lint:fix": "oxlint --type-aware --fix",
-    "check:types": "tsc --noEmit --esModuleInterop",
+    "check:types": "tsrs --noEmit --esModuleInterop",
     "check:circular-deps": "madge --circular $(find ./src -name '*.ts')",
     "release": "standard-version -a",
     "release:beta": "standard-version -a --prerelease beta --skip.changelog",
@@ -57,6 +57,7 @@
     "standard-version": "^9.5.0",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
+    "tsrs": "7.1.0-rc.3",
     "typescript": "^6.0.2"
   },
   "packageManager": "pnpm@12.23.0",

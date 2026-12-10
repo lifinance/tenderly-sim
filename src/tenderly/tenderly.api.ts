@@ -29,6 +29,7 @@ export const getTokenContract =
     try {
       const result = await http().get<TenderlyProjectContract>(url, {
         headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
+        timeoutMs: tenderlyConfig.timeoutMs,
       })
       return result.data.contract
     } catch (e) {
@@ -39,11 +40,15 @@ export const getTokenContract =
 
 export const getPublicTokenContract = async (
   chainId: ChainId,
-  tokenAddress: string
+  tokenAddress: string,
+  timeoutMs?: number
 ): Promise<TenderlyContract | undefined> => {
   const url = `${TENDERLY_BASE_URL}public-contracts/${chainId}/${tokenAddress}`
   try {
-    const result = await http().get<TenderlyContract>(url)
+    const result = await http().get<TenderlyContract>(
+      url,
+      timeoutMs === undefined ? undefined : { timeoutMs }
+    )
     return result.data
   } catch (e) {
     logger.warn(`[tenderly] getPublicTokenContract failed ${e}`)
@@ -73,6 +78,7 @@ export const encodeContractStates =
       stateOverrides: Record<string, { value: Record<string, string> }>
     }>(url, request, {
       headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
+      timeoutMs: tenderlyConfig.timeoutMs,
     })
 
     return {
@@ -88,6 +94,7 @@ export const simulateTransaction =
     const url = `${projectBaseUrl(tenderlyConfig)}/simulate`
     const result = await http().post<TenderlySimulationResponse>(url, data, {
       headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
+      timeoutMs: tenderlyConfig.timeoutMs,
     })
     const isSaved =
       Boolean(result.data.simulation.id) &&
@@ -137,7 +144,10 @@ export const getTransactionDetails =
     try {
       const response = await http().get<TenderlyTransactionResponse>(
         `${TENDERLY_BASE_URL}account/${tenderlyConfig.user}/project/${tenderlyConfig.project}/network/${chainId}/transaction/${txHash}`,
-        { headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey) }
+        {
+          headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
+          timeoutMs: tenderlyConfig.timeoutMs,
+        }
       )
 
       validateTransactionDetailsResponse(response)

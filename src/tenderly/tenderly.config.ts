@@ -9,6 +9,7 @@ export type TenderlyConfig = {
   accessKey: string
   user: string
   project: string
+  timeoutMs?: number
 }
 
 export const projectBaseUrl = (tenderlyConfig: TenderlyConfig) =>

@@ -66,14 +66,20 @@ const extractMappingInfo = (
 }
 
 // Rejects when no states are found, so the caller can evict the failed entry
-// and the next call retries instead of reusing the failure for 1h.
+// and the next call retries instead of reusing the failure for 24h.
 const fetchMappingInfo = async (
   tenderlyConfig: TenderlyConfig,
   chainId: ChainId,
   tokenAddress: string
 ): Promise<TokenMappingInfo> => {
   const info =
-    extractMappingInfo(await getPublicTokenContract(chainId, tokenAddress)) ??
+    extractMappingInfo(
+      await getPublicTokenContract(
+        chainId,
+        tokenAddress,
+        tenderlyConfig.timeoutMs
+      )
+    ) ??
     extractMappingInfo(
       await getTokenContract(tenderlyConfig)(chainId, tokenAddress)
     )
@@ -85,7 +91,7 @@ const fetchMappingInfo = async (
 
 const cachedMappingInfo = memoizee(fetchMappingInfo, {
   promise: true,
-  maxAge: 60 * 60 * 1000, // 1h
+  maxAge: 24 * 60 * 60 * 1000, // 24h
   max: 1000, // least recently used entries are dropped beyond this
   // Key on values, not on the config object's identity. The access key is part
   // of the key so one credential's failed project lookup never fails another's.

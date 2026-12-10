@@ -282,4 +282,14 @@ describe('simulate options', () => {
     )
     expect(res.link).toBeUndefined()
   })
+
+  it('forwards optional timeoutMs from TenderlyConfig', async () => {
+    await simulate({ ...config(), timeoutMs: 5000 })(quote)
+
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('/simulate'),
+      expect.anything(),
+      expect.objectContaining({ timeoutMs: 5000 })
+    )
+  })
 })

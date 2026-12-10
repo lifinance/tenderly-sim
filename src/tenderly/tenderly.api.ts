@@ -69,14 +69,11 @@ export const encodeContractStates =
       },
     }
 
-    const encodedState = await http()
-      .post(url, request, {
-        headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
-      })
-      .catch((e) => {
-        debugger
-        throw e
-      })
+    const encodedState = await http().post<{
+      stateOverrides: Record<string, { value: Record<string, string> }>
+    }>(url, request, {
+      headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
+    })
 
     return {
       [tokenAddress]: {
@@ -87,12 +84,18 @@ export const encodeContractStates =
   }
 
 export const simulateTransaction =
-  (tenderlyConfig: TenderlyConfig) => async (data: any) => {
+  (tenderlyConfig: TenderlyConfig) => async (data: Record<string, unknown>) => {
     const url = `${projectBaseUrl(tenderlyConfig)}/simulate`
     const result = await http().post<TenderlySimulationResponse>(url, data, {
       headers: TENDERLY_REQUEST_HEADERS(tenderlyConfig.accessKey),
     })
-    const link = `https://dashboard.tenderly.co/${tenderlyConfig.user}/${tenderlyConfig.project}/simulator/${result.data.simulation.id}`
+    const isSaved =
+      Boolean(result.data.simulation.id) &&
+      (Boolean(data.save) ||
+        (!result.data.simulation.status && Boolean(data.save_if_fails)))
+    const link = isSaved
+      ? `https://dashboard.tenderly.co/${tenderlyConfig.user}/${tenderlyConfig.project}/simulator/${result.data.simulation.id}`
+      : undefined
 
     return {
       ...result.data,

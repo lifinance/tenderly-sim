@@ -1,4 +1,7 @@
+import { ChainId } from '@lifi/types'
+
 import { getTokenOverwrite } from './tenderly.overwrites'
+import { simulate } from './tenderly.simulate'
 
 const get = jest.fn()
 const post = jest.fn()
@@ -42,7 +45,6 @@ describe('getTokenOverwrite', () => {
       },
     }))
   })
-
   it('fetches contract states once per token across config objects', async () => {
     get.mockResolvedValue({ data: { data: { states } } })
 
@@ -84,5 +86,200 @@ describe('getTokenOverwrite', () => {
     await getTokenOverwrite(config())(overwriteParams('0xbbb'))
 
     expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('computes Solidity storage slots locally without calling encode-states', async () => {
+    const solidityStates = [
+      {
+        name: 'balances',
+        type: 'mapping (address => uint256)',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000002',
+      },
+      {
+        name: 'allowed',
+        type: 'mapping (address => mapping (address => uint256))',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000005',
+      },
+    ]
+    get.mockResolvedValue({
+      data: { language: 'solidity', data: { states: solidityStates } },
+    })
+
+    const owner = '0x0000000000000000000000000000000000000001'
+    const spender = '0x0000000000000000000000000000000000000002'
+    const result = await getTokenOverwrite(config())({
+      chainId: 1,
+      tokenAddress: '0xddd0000000000000000000000000000000000001',
+      amount: '1000000',
+      ownerAddress: owner,
+      spenderAddress: spender,
+    })
+
+    expect(post).not.toHaveBeenCalled()
+    // keccak256(abi.encode(address(1), uint256(2)))
+    const expectedBalanceSlot =
+      '0xe90b7bceb6e7df5418fb78d8ee546e97c83a08bbccc01a0644d599ccd2a7c2e0'
+    // keccak256(abi.encode(address(2), keccak256(abi.encode(address(1), uint256(5)))))
+    const expectedAllowanceSlot =
+      '0xf5420ca259a62a5d01b98236cad4b6c63e18c1c4aeae10e9ea108330f776d479'
+    const expectedAmount =
+      '0x00000000000000000000000000000000000000000000000000000000000f4240'
+
+    expect(result).toEqual({
+      '0xddd0000000000000000000000000000000000001': {
+        storage: {
+          [expectedBalanceSlot]: expectedAmount,
+          [expectedAllowanceSlot]: expectedAmount,
+        },
+      },
+    })
+  })
+
+  it('falls back to encode-states for non-Solidity contracts', async () => {
+    const vyperStates = [
+      {
+        name: 'balances',
+        type: 'mapping (address => uint256)',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000002',
+      },
+      {
+        name: 'allowed',
+        type: 'mapping (address => mapping (address => uint256))',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000005',
+      },
+    ]
+    get.mockResolvedValue({
+      data: { language: 'vyper', data: { states: vyperStates } },
+    })
+
+    await getTokenOverwrite(config())({
+      chainId: 1,
+      tokenAddress: '0xddd0000000000000000000000000000000000002',
+      amount: '1000000',
+      ownerAddress: '0x0000000000000000000000000000000000000001',
+      spenderAddress: '0x0000000000000000000000000000000000000002',
+    })
+
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to encode-states for empty or non-numeric amount', async () => {
+    const solidityStates = [
+      {
+        name: 'balances',
+        type: 'mapping (address => uint256)',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000002',
+      },
+      {
+        name: 'allowed',
+        type: 'mapping (address => mapping (address => uint256))',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000005',
+      },
+    ]
+    get.mockResolvedValue({
+      data: { language: 'solidity', data: { states: solidityStates } },
+    })
+
+    await getTokenOverwrite(config())({
+      chainId: 1,
+      tokenAddress: '0xddd0000000000000000000000000000000000003',
+      amount: '',
+      ownerAddress: '0x0000000000000000000000000000000000000001',
+      spenderAddress: '0x0000000000000000000000000000000000000002',
+    })
+
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('caches project-only contracts without re-fetching public-contracts', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.includes('public-contracts')) return { data: {} }
+      return { data: { contract: { data: { states } } } }
+    })
+
+    await getTokenOverwrite(config())(overwriteParams('0xeee'))
+    await getTokenOverwrite(config())(overwriteParams('0xeee'))
+
+    // 1 public miss + 1 project hit on first call; 0 calls on second
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('simulate options', () => {
+  beforeEach(() => {
+    get.mockReset()
+    post.mockReset()
+    post.mockResolvedValue({
+      data: {
+        simulation: { id: 'sim-1', status: true },
+        transaction: {},
+      },
+    })
+  })
+  const quote = {
+    fromToken: '0x0000000000000000000000000000000000000000',
+    toToken: '0x0000000000000000000000000000000000000000',
+    fromChain: ChainId.ETH,
+    fromAmount: 1n,
+    transactionRequest: {
+      from: '0x0000000000000000000000000000000000000001',
+      to: '0x0000000000000000000000000000000000000002',
+      chainId: ChainId.ETH,
+      data: '0x',
+      gasPrice: '1',
+      gasLimit: '21000',
+      value: '0',
+    },
+  }
+
+  it('defaults to full simulation with save and save_if_fails enabled', async () => {
+    await simulate(config())(quote)
+
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('/simulate'),
+      expect.objectContaining({
+        save: true,
+        save_if_fails: true,
+        simulation_type: 'full',
+      }),
+      expect.anything()
+    )
+  })
+
+  it('forwards custom simulation options and omits link when unsaved', async () => {
+    const res = await simulate(config())(quote, undefined, {
+      save: false,
+      saveIfFails: true,
+      simulationType: 'quick',
+    })
+
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('/simulate'),
+      expect.objectContaining({
+        save: false,
+        save_if_fails: true,
+        simulation_type: 'quick',
+      }),
+      expect.anything()
+    )
+    expect(res.link).toBeUndefined()
   })
 })

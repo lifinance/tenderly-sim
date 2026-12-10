@@ -83,27 +83,25 @@ export const getStateOverwrites =
       spenderAddress: string
     }
   ): Promise<Record<string, string>> => {
-    let stateOverwrites: Record<string, any> = {}
-    if (overwrites.senderTokenBalanceAndApproval) {
-      const tokenOverwrite = await getTokenOverwrite(tenderlyConfig)(params)
-      stateOverwrites = {
-        ...stateOverwrites,
-        ...tokenOverwrite,
-      }
-    }
+    const stateOverwrites: Record<string, any> =
+      overwrites.senderTokenBalanceAndApproval
+        ? await getTokenOverwrite(tenderlyConfig)(params)
+        : {}
     if (overwrites.senderNativeBalance) {
-      stateOverwrites = {
-        ...stateOverwrites,
-
-        // enough gas + value on sender
-        [params.ownerAddress]: {
-          balance: '10000000000000000000000000',
-        },
+      // enough gas + value on sender
+      stateOverwrites[params.ownerAddress] = {
+        balance: '10000000000000000000000000',
       }
     }
 
     return stateOverwrites
   }
+
+export type TenderlySimulationOptions = {
+  save?: boolean
+  saveIfFails?: boolean
+  simulationType?: 'full' | 'quick' | 'abi'
+}
 
 export const simulate =
   (tenderlyConfig: TenderlyConfig) =>
@@ -118,7 +116,8 @@ export const simulate =
     overwrites = {
       senderTokenBalanceAndApproval: true,
       senderNativeBalance: true,
-    }
+    },
+    options?: TenderlySimulationOptions
   ) => {
     // tenderly supported
     if (!TENDERLY_CHAINS.includes(quote.fromChain)) {
@@ -176,10 +175,9 @@ export const simulate =
 
     const data = {
       /* Simulation Configuration */
-      save: true, // if true simulation is saved and shows up in the dashboard
-      save_if_fails: true, // if true, reverting simulations show up in the dashboard
-      simulation_type: 'full', // full or quick (full is default)
-
+      save: options?.save ?? true, // if true simulation is saved and shows up in the dashboard
+      save_if_fails: options?.saveIfFails ?? true, // if true, reverting simulations show up in the dashboard
+      simulation_type: options?.simulationType ?? 'full', // full or quick (full is default)
       network_id: transactionRequest.chainId.toString(),
 
       /* Standard EVM Transaction object */

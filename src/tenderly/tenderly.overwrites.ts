@@ -14,31 +14,76 @@ import {
   knownBalanceMappings,
   knownProxyTokens,
 } from './tenderly.config'
-import { State } from './tenderly.types.contract'
+import {
+  MappingDescriptor,
+  buildMappingDescriptor,
+  tryEncodeLocalStorage,
+} from './tenderly.storage'
+import { State, TenderlyContract } from './tenderly.types.contract'
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
-const extractStates = (
-  contract: Awaited<ReturnType<typeof getPublicTokenContract>>
-): State[] | undefined => contract?.data?.states
+type TokenMappingInfo = {
+  approval?: MappingDescriptor
+  balance?: MappingDescriptor
+  states?: State[]
+}
+
+const findMapping = (
+  states: State[],
+  knownMappings: Record<string, { names: string[]; mask: string }>,
+  isSolidity: boolean
+): MappingDescriptor | undefined => {
+  for (const state of states) {
+    const mapping = knownMappings[state.type]
+    if (mapping?.names.includes(state.name)) {
+      return buildMappingDescriptor(state, mapping.mask, isSolidity)
+    }
+  }
+  return undefined
+}
+
+const resolveMappingInfo = (
+  states: State[],
+  isSolidity: boolean
+): TokenMappingInfo => {
+  const approval = findMapping(states, knownAllowanceMappings, isSolidity)
+  const balance = findMapping(states, knownBalanceMappings, isSolidity)
+
+  if (approval && balance) return { approval, balance }
+  return { approval, balance, states }
+}
+
+const extractMappingInfo = (
+  contract: TenderlyContract | undefined
+): TokenMappingInfo | undefined => {
+  const states = contract?.data?.states
+  if (states === undefined) return undefined
+  return resolveMappingInfo(
+    states,
+    contract!.language?.toLowerCase() === 'solidity'
+  )
+}
 
 // Rejects when no states are found, so the caller can evict the failed entry
 // and the next call retries instead of reusing the failure for 1h.
-const fetchContractStates = async (
+const fetchMappingInfo = async (
   tenderlyConfig: TenderlyConfig,
   chainId: ChainId,
   tokenAddress: string
-): Promise<State[]> => {
-  const states =
-    extractStates(await getPublicTokenContract(chainId, tokenAddress)) ??
-    extractStates(await getTokenContract(tenderlyConfig)(chainId, tokenAddress))
-  if (states === undefined) {
+): Promise<TokenMappingInfo> => {
+  const info =
+    extractMappingInfo(await getPublicTokenContract(chainId, tokenAddress)) ??
+    extractMappingInfo(
+      await getTokenContract(tenderlyConfig)(chainId, tokenAddress)
+    )
+  if (info === undefined) {
     throw new Error(`No contract states for ${chainId}/${tokenAddress}`)
   }
-  return states
+  return info
 }
 
-const cachedContractStates = memoizee(fetchContractStates, {
+const cachedMappingInfo = memoizee(fetchMappingInfo, {
   promise: true,
   maxAge: 60 * 60 * 1000, // 1h
   max: 1000, // least recently used entries are dropped beyond this
@@ -48,91 +93,31 @@ const cachedContractStates = memoizee(fetchContractStates, {
     JSON.stringify([accessKey, user, project, chainId, tokenAddress]),
 })
 
-const getContractStates = (
+const getContractMappingInfo = (
   tenderlyConfig: TenderlyConfig,
   chainId: ChainId,
   tokenAddress: string
-): Promise<State[] | undefined> =>
-  cachedContractStates(tenderlyConfig, chainId, tokenAddress).catch(() => {
+): Promise<TokenMappingInfo | undefined> =>
+  cachedMappingInfo(tenderlyConfig, chainId, tokenAddress).catch(() => {
     // memoizee only evicts a rejected entry on the next tick; evict it now so
     // an immediate retry makes a new request.
-    cachedContractStates.delete(tenderlyConfig, chainId, tokenAddress)
+    cachedMappingInfo.delete(tenderlyConfig, chainId, tokenAddress)
     return undefined
   })
 
-const getApprovalMapping = (
-  tokenImplementationAddress: string,
-  tokenStates: State[],
-  params: {
-    ownerAddress: string
-    spenderAddress: string
-    amount: string
-  }
-) => {
-  const mask = tokenStates
-    .map(({ type, name }) => {
-      if (knownAllowanceMappings[type]?.names.includes(name)) {
-        return name + knownAllowanceMappings[type].mask
-      }
-    })
-    .find((mask) => mask)
-
-  if (mask === undefined) {
-    logger.warn(
-      {
-        service: 'getApprovalMapping',
-        data: tokenStates,
-      },
-      `Unknown approval mapping for token ${tokenImplementationAddress}`
-    )
-    throw LifiError({
-      message: `Unable to find matching mapping in knownAllowanceMappings.`,
-      code: ErrorCode.NotProcessableError,
-    })
-  }
-  const mapping = mask
-    .replace('OWNER_ADDRESS', params.ownerAddress)
-    .replace('SPENDER_ADDRESS', params.spenderAddress)
-
-  return {
-    [mapping]: params.amount,
-  }
-}
-
-const getBalanceMapping = (
-  tokenImplementationAddress: string,
-  tokenStates: State[],
-  params: {
-    ownerAddress: string
-    amount: string
-  }
-) => {
-  const mask = tokenStates
-    .map(({ type, name }) => {
-      if (knownBalanceMappings[type]?.names.includes(name)) {
-        return name + knownBalanceMappings[type].mask
-      }
-    })
-    .find((mask) => mask)
-
-  if (mask === undefined) {
-    logger.warn(
-      {
-        service: 'getBalanaceMapping',
-        data: tokenStates,
-      },
-      `Unknown balance mapping for token ${tokenImplementationAddress}`
-    )
-    throw LifiError({
-      message: `Unable to find matching mapping in knownBalanceMappings.`,
-      code: ErrorCode.NotProcessableError,
-    })
-  }
-  const mapping = mask.replace('OWNER_ADDRESS', params.ownerAddress)
-
-  return {
-    [mapping]: params.amount,
-  }
+const requireMapping = (
+  descriptor: MappingDescriptor | undefined,
+  states: State[] | undefined,
+  service: string,
+  warningMessage: string,
+  errorMessage: string
+): MappingDescriptor => {
+  if (descriptor !== undefined) return descriptor
+  logger.warn({ service, data: states }, warningMessage)
+  throw LifiError({
+    message: errorMessage,
+    code: ErrorCode.NotProcessableError,
+  })
 }
 
 const getImplementationAddress = (
@@ -140,6 +125,40 @@ const getImplementationAddress = (
   tokenAddress: Lowercase<string>
 ): Lowercase<string> =>
   knownProxyTokens[chainId]?.[tokenAddress] ?? tokenAddress
+
+const resolveTokenMappings = async (
+  tenderlyConfig: TenderlyConfig,
+  chainId: number,
+  tokenImplementationAddress: Lowercase<string>
+) => {
+  const mappingInfo = await getContractMappingInfo(
+    tenderlyConfig,
+    chainId,
+    tokenImplementationAddress
+  )
+  if (mappingInfo === undefined) {
+    throw LifiError({
+      message: `Unable to find contract states.`,
+      code: ErrorCode.ThirdPartyError,
+    })
+  }
+
+  const approval = requireMapping(
+    mappingInfo.approval,
+    mappingInfo.states,
+    'getApprovalMapping',
+    `Unknown approval mapping for token ${tokenImplementationAddress}`,
+    `Unable to find matching mapping in knownAllowanceMappings.`
+  )
+  const balance = requireMapping(
+    mappingInfo.balance,
+    mappingInfo.states,
+    'getBalanaceMapping',
+    `Unknown balance mapping for token ${tokenImplementationAddress}`,
+    `Unable to find matching mapping in knownBalanceMappings.`
+  )
+  return { approval, balance }
+}
 
 export const getTokenOverwrite =
   (tenderlyConfig: TenderlyConfig) =>
@@ -158,38 +177,37 @@ export const getTokenOverwrite =
       params.chainId,
       params.tokenAddress.toLowerCase() as Lowercase<string>
     )
-
-    const contractStates = await getContractStates(
+    const { approval, balance } = await resolveTokenMappings(
       tenderlyConfig,
       params.chainId,
       tokenImplementationAddress
     )
-    if (contractStates === undefined) {
-      throw LifiError({
-        message: `Unable to find contract states.`,
-        code: ErrorCode.ThirdPartyError,
-      })
+
+    const localEncoded = tryEncodeLocalStorage(
+      params.tokenAddress,
+      approval,
+      balance,
+      params
+    )
+    if (localEncoded !== undefined) {
+      return localEncoded
     }
 
-    const approvalMapping = getApprovalMapping(
-      tokenImplementationAddress,
-      contractStates,
-      params
+    const approvalKey = approval.mask
+      .replace('OWNER_ADDRESS', params.ownerAddress)
+      .replace('SPENDER_ADDRESS', params.spenderAddress)
+    const balanceKey = balance.mask.replace(
+      'OWNER_ADDRESS',
+      params.ownerAddress
     )
-    const balanceMapping = getBalanceMapping(
-      tokenImplementationAddress,
-      contractStates,
-      params
-    )
-    const rawState: Record<string, string> = ({} = {
-      ...approvalMapping,
-      ...balanceMapping,
-    })
 
     return encodeContractStates(tenderlyConfig)(
       params.chainId,
       params.tokenAddress,
       tokenImplementationAddress,
-      rawState
+      {
+        [approvalKey]: params.amount,
+        [balanceKey]: params.amount,
+      }
     )
   }

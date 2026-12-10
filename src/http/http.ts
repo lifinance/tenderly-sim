@@ -8,6 +8,14 @@ export type HttpResponse<T = unknown> = {
   data: T
 }
 
+const createTimeoutSignal = (timeoutMs?: number): AbortSignal | undefined => {
+  if (timeoutMs === undefined || timeoutMs === 0) return undefined
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    throw new RangeError(`Invalid timeoutMs: ${timeoutMs}`)
+  }
+  return AbortSignal.timeout(timeoutMs)
+}
+
 const request = async <T>(
   url: string,
   init: RequestInit,
@@ -15,10 +23,10 @@ const request = async <T>(
 ): Promise<HttpResponse<T>> => {
   const response = await fetch(url, {
     ...init,
-    signal:
-      timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
+    signal: createTimeoutSignal(timeoutMs),
   })
   if (!response.ok) {
+    await response.body?.cancel()
     throw new Error(`Request failed with status ${response.status}`)
   }
   const data = (await response.json()) as T

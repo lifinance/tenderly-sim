@@ -221,6 +221,127 @@ describe('getTokenOverwrite', () => {
     // 1 public miss + 1 project hit on first call; 0 calls on second
     expect(get).toHaveBeenCalledTimes(2)
   })
+
+  it('falls back to project lookup and does not cache when public states are incomplete', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.includes('public-contracts')) {
+        return {
+          data: {
+            language: 'solidity',
+            data: { states: [{ name: 'owner', type: 'address' }] },
+          },
+        }
+      }
+      return { data: { contract: { data: { states } } } }
+    })
+
+    await getTokenOverwrite(config())(overwriteParams('0xfff1'))
+    await getTokenOverwrite(config())(overwriteParams('0xfff1'))
+
+    // 1 incomplete public + 1 complete project on first call; 0 calls on second
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('falls back to encode-states when compilation unit has conflicting mapping slots', async () => {
+    const collidingStates = [
+      {
+        name: 'balances',
+        type: 'mapping (address => uint256)',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000001',
+      },
+      {
+        name: 'balances',
+        type: 'mapping (address => uint256)',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000002',
+      },
+      {
+        name: 'allowed',
+        type: 'mapping (address => mapping (address => uint256))',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000005',
+      },
+    ]
+    get.mockResolvedValue({
+      data: { language: 'solidity', data: { states: collidingStates } },
+    })
+
+    await getTokenOverwrite(config())({
+      chainId: 1,
+      tokenAddress: '0xddd0000000000000000000000000000000000004',
+      amount: '1000',
+      ownerAddress: '0x0000000000000000000000000000000000000001',
+      spenderAddress: '0x0000000000000000000000000000000000000002',
+    })
+
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to encode-states when contract has child_contracts (proxy)', async () => {
+    const proxyStates = [
+      {
+        name: 'balances',
+        type: 'mapping (address => uint256)',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000002',
+      },
+      {
+        name: 'allowed',
+        type: 'mapping (address => mapping (address => uint256))',
+        storage_location: 'storage',
+        offset: 0,
+        index:
+          '0x0000000000000000000000000000000000000000000000000000000000000005',
+      },
+    ]
+    get.mockResolvedValue({
+      data: {
+        language: 'solidity',
+        child_contracts: [{ id: '1', address: '0ximpl', network_id: '1' }],
+        data: { states: proxyStates },
+      },
+    })
+
+    await getTokenOverwrite(config())({
+      chainId: 1,
+      tokenAddress: '0xddd0000000000000000000000000000000000005',
+      amount: '1000',
+      ownerAddress: '0x0000000000000000000000000000000000000001',
+      spenderAddress: '0x0000000000000000000000000000000000000002',
+    })
+
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not let a short caller timeout abort a concurrent caller sharing the cache fill', async () => {
+    get.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ data: { data: { states } } }), 60)
+        )
+    )
+
+    const [fast, slow] = await Promise.allSettled([
+      getTokenOverwrite({ ...config(), timeoutMs: 10 })(
+        overwriteParams('0xfff2')
+      ),
+      getTokenOverwrite({ ...config(), timeoutMs: 500 })(
+        overwriteParams('0xfff2')
+      ),
+    ])
+
+    expect(fast.status).toBe('rejected')
+    expect(slow.status).toBe('fulfilled')
+  })
 })
 
 describe('simulate options', () => {

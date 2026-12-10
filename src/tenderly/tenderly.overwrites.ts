@@ -23,70 +23,99 @@ import { State, TenderlyContract } from './tenderly.types.contract'
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
-type TokenMappingInfo = {
+type ResolvedTokenMappings = {
+  approval: MappingDescriptor
+  balance: MappingDescriptor
+}
+
+type PartialMappingInfo = {
   approval?: MappingDescriptor
   balance?: MappingDescriptor
-  states?: State[]
+  states: State[]
+}
+
+class IncompleteMappingError extends Error {
+  constructor(
+    message: string,
+    readonly partial?: PartialMappingInfo
+  ) {
+    super(message)
+  }
 }
 
 const findMapping = (
   states: State[],
   knownMappings: Record<string, { names: string[]; mask: string }>,
-  isSolidity: boolean
+  allowLocalEncoding: boolean
 ): MappingDescriptor | undefined => {
-  for (const state of states) {
-    const mapping = knownMappings[state.type]
-    if (mapping?.names.includes(state.name)) {
-      return buildMappingDescriptor(state, mapping.mask, isSolidity)
-    }
-  }
-  return undefined
+  const matches = states.filter((s) =>
+    knownMappings[s.type]?.names.includes(s.name)
+  )
+  if (matches.length === 0) return undefined
+
+  const first = matches[0]
+  const hasConflict = matches.some((s) => s.index !== first.index)
+  return buildMappingDescriptor(
+    first,
+    knownMappings[first.type].mask,
+    allowLocalEncoding && !hasConflict
+  )
 }
 
-const resolveMappingInfo = (
-  states: State[],
-  isSolidity: boolean
-): TokenMappingInfo => {
-  const approval = findMapping(states, knownAllowanceMappings, isSolidity)
-  const balance = findMapping(states, knownBalanceMappings, isSolidity)
-
-  if (approval && balance) return { approval, balance }
-  return { approval, balance, states }
+const isDirectSolidityContract = (contract: TenderlyContract): boolean => {
+  if ((contract.child_contracts?.length ?? 0) > 0) return false
+  return contract.language?.toLowerCase() === 'solidity'
 }
 
 const extractMappingInfo = (
   contract: TenderlyContract | undefined
-): TokenMappingInfo | undefined => {
+): PartialMappingInfo | undefined => {
   const states = contract?.data?.states
   if (states === undefined) return undefined
-  return resolveMappingInfo(
-    states,
-    contract!.language?.toLowerCase() === 'solidity'
-  )
+
+  const allowLocal = isDirectSolidityContract(contract!)
+  const approval = findMapping(states, knownAllowanceMappings, allowLocal)
+  const balance = findMapping(states, knownBalanceMappings, allowLocal)
+
+  return { approval, balance, states }
 }
 
-// Rejects when no states are found, so the caller can evict the failed entry
-// and the next call retries instead of reusing the failure for 24h.
+const toComplete = (
+  info: PartialMappingInfo | undefined
+): ResolvedTokenMappings | undefined =>
+  info?.approval && info.balance
+    ? { approval: info.approval, balance: info.balance }
+    : undefined
+
+// Rejects when states are missing or incomplete so memoizee evicts the entry
+// and neither caches broken results for 24h nor retains raw State[] in memory.
 const fetchMappingInfo = async (
   tenderlyConfig: TenderlyConfig,
   chainId: ChainId,
   tokenAddress: string
-): Promise<TokenMappingInfo> => {
-  const info =
-    extractMappingInfo(
-      await getPublicTokenContract(
-        chainId,
-        tokenAddress,
-        tenderlyConfig.timeoutMs
-      )
-    ) ??
-    extractMappingInfo(
-      await getTokenContract(tenderlyConfig)(chainId, tokenAddress)
-    )
-  if (info === undefined) {
-    throw new Error(`No contract states for ${chainId}/${tokenAddress}`)
-  }
-  return info
+): Promise<ResolvedTokenMappings> => {
+  const publicInfo = extractMappingInfo(
+    await getPublicTokenContract(chainId, tokenAddress)
+  )
+  const completePublic = toComplete(publicInfo)
+  if (completePublic !== undefined) return completePublic
+
+  // Omit caller-specific timeoutMs on the shared fetch so one tight timeout
+  // does not abort a concurrent caller sharing this in-flight promise.
+  const projectConfig =
+    tenderlyConfig.timeoutMs === undefined
+      ? tenderlyConfig
+      : { ...tenderlyConfig, timeoutMs: undefined }
+  const projectInfo = extractMappingInfo(
+    await getTokenContract(projectConfig)(chainId, tokenAddress)
+  )
+  const completeProject = toComplete(projectInfo)
+  if (completeProject !== undefined) return completeProject
+
+  throw new IncompleteMappingError(
+    `Incomplete contract mappings for ${chainId}/${tokenAddress}`,
+    projectInfo ?? publicInfo
+  )
 }
 
 const cachedMappingInfo = memoizee(fetchMappingInfo, {
@@ -99,31 +128,95 @@ const cachedMappingInfo = memoizee(fetchMappingInfo, {
     JSON.stringify([accessKey, user, project, chainId, tokenAddress]),
 })
 
-const getContractMappingInfo = (
-  tenderlyConfig: TenderlyConfig,
-  chainId: ChainId,
-  tokenAddress: string
-): Promise<TokenMappingInfo | undefined> =>
-  cachedMappingInfo(tenderlyConfig, chainId, tokenAddress).catch(() => {
-    // memoizee only evicts a rejected entry on the next tick; evict it now so
-    // an immediate retry makes a new request.
-    cachedMappingInfo.delete(tenderlyConfig, chainId, tokenAddress)
-    return undefined
-  })
+const raceWithTimeout = <T>(
+  promise: Promise<T>,
+  timeoutMs?: number
+): Promise<T> => {
+  if (timeoutMs === undefined || timeoutMs === 0) return promise
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    return Promise.reject(new RangeError(`Invalid timeoutMs: ${timeoutMs}`))
+  }
 
-const requireMapping = (
-  descriptor: MappingDescriptor | undefined,
-  states: State[] | undefined,
-  service: string,
-  warningMessage: string,
-  errorMessage: string
-): MappingDescriptor => {
-  if (descriptor !== undefined) return descriptor
-  logger.warn({ service, data: states }, warningMessage)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new DOMException(
+          'The operation was aborted due to timeout',
+          'TimeoutError'
+        )
+      )
+    }, timeoutMs)
+  })
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    clearTimeout(timer)
+  })
+}
+
+const throwMissingMappingError = (
+  tokenImplementationAddress: string,
+  partial?: PartialMappingInfo
+): never => {
+  if (partial === undefined) {
+    throw LifiError({
+      message: `Unable to find contract states.`,
+      code: ErrorCode.ThirdPartyError,
+    })
+  }
+  if (partial.approval === undefined) {
+    logger.warn(
+      { service: 'getApprovalMapping', data: partial.states },
+      `Unknown approval mapping for token ${tokenImplementationAddress}`
+    )
+    throw LifiError({
+      message: `Unable to find matching mapping in knownAllowanceMappings.`,
+      code: ErrorCode.NotProcessableError,
+    })
+  }
+  logger.warn(
+    { service: 'getBalanaceMapping', data: partial.states },
+    `Unknown balance mapping for token ${tokenImplementationAddress}`
+  )
   throw LifiError({
-    message: errorMessage,
+    message: `Unable to find matching mapping in knownBalanceMappings.`,
     code: ErrorCode.NotProcessableError,
   })
+}
+
+const resolveTokenMappings = async (
+  tenderlyConfig: TenderlyConfig,
+  chainId: number,
+  tokenImplementationAddress: Lowercase<string>
+): Promise<ResolvedTokenMappings> => {
+  const sharedPromise = cachedMappingInfo(
+    tenderlyConfig,
+    chainId,
+    tokenImplementationAddress
+  ).catch((err: unknown) => {
+    // memoizee only evicts a rejected entry on the next tick; evict it now so
+    // an immediate retry makes a new request.
+    cachedMappingInfo.delete(
+      tenderlyConfig,
+      chainId,
+      tokenImplementationAddress
+    )
+    throw err
+  })
+  // Prevent unhandled rejection if caller's timeout wins the race.
+  sharedPromise.catch(() => {})
+
+  try {
+    const mappings = await raceWithTimeout(
+      sharedPromise,
+      tenderlyConfig.timeoutMs
+    )
+    return mappings
+  } catch (err) {
+    if (err instanceof IncompleteMappingError) {
+      throwMissingMappingError(tokenImplementationAddress, err.partial)
+    }
+    throw err
+  }
 }
 
 const getImplementationAddress = (
@@ -131,40 +224,6 @@ const getImplementationAddress = (
   tokenAddress: Lowercase<string>
 ): Lowercase<string> =>
   knownProxyTokens[chainId]?.[tokenAddress] ?? tokenAddress
-
-const resolveTokenMappings = async (
-  tenderlyConfig: TenderlyConfig,
-  chainId: number,
-  tokenImplementationAddress: Lowercase<string>
-) => {
-  const mappingInfo = await getContractMappingInfo(
-    tenderlyConfig,
-    chainId,
-    tokenImplementationAddress
-  )
-  if (mappingInfo === undefined) {
-    throw LifiError({
-      message: `Unable to find contract states.`,
-      code: ErrorCode.ThirdPartyError,
-    })
-  }
-
-  const approval = requireMapping(
-    mappingInfo.approval,
-    mappingInfo.states,
-    'getApprovalMapping',
-    `Unknown approval mapping for token ${tokenImplementationAddress}`,
-    `Unable to find matching mapping in knownAllowanceMappings.`
-  )
-  const balance = requireMapping(
-    mappingInfo.balance,
-    mappingInfo.states,
-    'getBalanaceMapping',
-    `Unknown balance mapping for token ${tokenImplementationAddress}`,
-    `Unable to find matching mapping in knownBalanceMappings.`
-  )
-  return { approval, balance }
-}
 
 export const getTokenOverwrite =
   (tenderlyConfig: TenderlyConfig) =>

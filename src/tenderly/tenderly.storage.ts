@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto'
+import { createHash, getHashes } from 'node:crypto'
 
 import { State } from './tenderly.types.contract'
 
+const HAS_KECCAK_256 = getHashes().includes('keccak-256')
 const ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/
 const SLOT_HEX_REGEX = /^0x[0-9a-fA-F]{64}$/
 const AMOUNT_REGEX = /^(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+)$/
@@ -56,6 +57,7 @@ const canEncodeLocally = (
   ownerAddress: string,
   spenderAddress: string
 ): boolean =>
+  HAS_KECCAK_256 &&
   approval.slotHex !== undefined &&
   balance.slotHex !== undefined &&
   ADDRESS_REGEX.test(ownerAddress) &&

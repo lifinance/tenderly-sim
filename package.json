@@ -60,7 +60,7 @@
     "tsrs": "7.1.0-rc.3",
     "typescript": "^6.0.2"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.29.0",
   "dependencies": {
     "@lifi/types": "19.0.0",
     "memoizee": "^0.4.17",

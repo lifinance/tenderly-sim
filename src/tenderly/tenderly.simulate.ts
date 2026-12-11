@@ -9,6 +9,7 @@ import {
   knownFailingTokens,
 } from './tenderly.config'
 import { getTokenOverwrite } from './tenderly.overwrites'
+import { TenderlySimulationResponse } from './tenderly.types'
 
 // TODO: improve code quality
 /* oxlint-disable complexity, max-lines-per-function */
@@ -83,43 +84,84 @@ export const getStateOverwrites =
       spenderAddress: string
     }
   ): Promise<Record<string, string>> => {
-    let stateOverwrites: Record<string, any> = {}
-    if (overwrites.senderTokenBalanceAndApproval) {
-      const tokenOverwrite = await getTokenOverwrite(tenderlyConfig)(params)
-      stateOverwrites = {
-        ...stateOverwrites,
-        ...tokenOverwrite,
-      }
-    }
+    const stateOverwrites: Record<string, any> =
+      overwrites.senderTokenBalanceAndApproval
+        ? await getTokenOverwrite(tenderlyConfig)(params)
+        : {}
     if (overwrites.senderNativeBalance) {
-      stateOverwrites = {
-        ...stateOverwrites,
-
-        // enough gas + value on sender
-        [params.ownerAddress]: {
-          balance: '10000000000000000000000000',
-        },
+      // enough gas + value on sender
+      stateOverwrites[params.ownerAddress] = {
+        balance: '10000000000000000000000000',
       }
     }
 
     return stateOverwrites
   }
 
-export const simulate =
-  (tenderlyConfig: TenderlyConfig) =>
-  async (
-    quote: {
-      fromToken: string
-      toToken: string
-      fromChain: ChainId
-      fromAmount: bigint
-      transactionRequest: TransactionRequest
-    },
-    overwrites = {
+export type TenderlySimulationOptions = {
+  save?: boolean
+  saveIfFails?: boolean
+  simulationType?: 'full' | 'quick' | 'abi'
+}
+
+export type TenderlySimulationQuote = {
+  fromToken: string
+  toToken: string
+  fromChain: ChainId
+  fromAmount: bigint
+  transactionRequest: TransactionRequest
+}
+
+export type TenderlyOverwrites = {
+  senderTokenBalanceAndApproval: boolean
+  senderNativeBalance: boolean
+}
+
+export type TenderlySimulationResult<TLink = string> =
+  | {
+      result: 'IMPOSSIBLE'
+      error:
+        | 'TENDERLY_UNSUPPORTED_CHAIN'
+        | 'TENDERLY_UNSUPPORTED_TOKEN'
+        | 'MAPPING_MISSING'
+      link: undefined
+      simulation: undefined
+    }
+  | {
+      result: 'WORKED' | 'FAILED'
+      error: string | undefined
+      simulation: TenderlySimulationResponse['simulation']
+      link: TLink
+    }
+  | {
+      result: 'FAILED'
+      error: string
+      link?: undefined
+      simulation?: undefined
+    }
+
+export interface SimulateFn {
+  (
+    quote: TenderlySimulationQuote,
+    overwrites?: TenderlyOverwrites,
+    options?: Omit<TenderlySimulationOptions, 'save'> & { save?: true }
+  ): Promise<TenderlySimulationResult<string>>
+  (
+    quote: TenderlySimulationQuote,
+    overwrites?: TenderlyOverwrites,
+    options?: TenderlySimulationOptions
+  ): Promise<TenderlySimulationResult<string | undefined>>
+}
+
+export const simulate = (tenderlyConfig: TenderlyConfig): SimulateFn => {
+  const run = async (
+    quote: TenderlySimulationQuote,
+    overwrites: TenderlyOverwrites = {
       senderTokenBalanceAndApproval: true,
       senderNativeBalance: true,
-    }
-  ) => {
+    },
+    options?: TenderlySimulationOptions
+  ): Promise<TenderlySimulationResult<string | undefined>> => {
     // tenderly supported
     if (!TENDERLY_CHAINS.includes(quote.fromChain)) {
       return {
@@ -176,10 +218,9 @@ export const simulate =
 
     const data = {
       /* Simulation Configuration */
-      save: true, // if true simulation is saved and shows up in the dashboard
-      save_if_fails: true, // if true, reverting simulations show up in the dashboard
-      simulation_type: 'full', // full or quick (full is default)
-
+      save: options?.save ?? true, // if true simulation is saved and shows up in the dashboard
+      save_if_fails: options?.saveIfFails ?? true, // if true, reverting simulations show up in the dashboard
+      simulation_type: options?.simulationType ?? 'full', // full or quick (full is default)
       network_id: transactionRequest.chainId.toString(),
 
       /* Standard EVM Transaction object */
@@ -221,3 +262,5 @@ export const simulate =
       }
     }
   }
+  return run as SimulateFn
+}

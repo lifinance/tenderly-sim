@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.71](https://github.com/lifinance/tenderly-sim/compare/v0.0.70...v0.0.71) (2026-12-11)
+
+
+### Bug Fixes
+
+* **security:** AI Fix for 3rd party Github Actions should be pinned ([#84](https://github.com/lifinance/tenderly-sim/issues/84)) ([a2d7d99](https://github.com/lifinance/tenderly-sim/commit/a2d7d994600dd5edc30cd423dbdcb0a2f58f4dc0))
+
 ### [0.0.70](https://github.com/lifinance/tenderly-sim/compare/v0.0.68...v0.0.70) (2026-11-23)
 
 

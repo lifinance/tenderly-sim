@@ -1,9 +1,8 @@
-import { hash } from 'node:crypto'
-
 import { memoize } from '@lifi/memoize'
 import { ChainId, ErrorCode } from '@lifi/types'
 import { LifiError } from '@tenderlysim/common'
 import { logger } from '@tenderlysim/logger'
+import { hash } from 'node:crypto'
 
 import {
   encodeContractStates,
@@ -126,7 +125,13 @@ const cachedMappingInfo = memoize(fetchMappingInfo, {
   max: 1000, // least recently used entries are dropped beyond this
   // Isolate project lookups without keeping the credential in the 24h cache.
   normalizer: ([{ accessKey, user, project }, chainId, tokenAddress]) =>
-    JSON.stringify([hash('sha256', accessKey), user, project, chainId, tokenAddress]),
+    JSON.stringify([
+      hash('sha256', accessKey),
+      user,
+      project,
+      chainId,
+      tokenAddress,
+    ]),
 })
 
 const raceWithTimeout = <T>(

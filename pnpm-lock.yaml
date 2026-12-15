@@ -688,7 +688,7 @@ packages:
     resolution: {integrity: sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ==}
 
   '@lifi/memoize@0.1.0':
-    resolution: {integrity: sha512-VO2ehimyFqvt4LiRuvYSGwc0NygPCHKH0pCclxmE2yafZ/XrEekuHKSrqSogUpl8UJkoP+7uruUEDcs7fPm1og==}
+    resolution: {integrity: sha512-PJwda5Nr+pdKCgknFtJ6qSm6kqkOJkyK/AtGuKocrFiIUGgzc3KAN3fzo5RYHevGYTnmbziYErZvc5gyXBZMAA==}
     engines: {node: '>=24'}
 
   '@lifi/types@19.0.0':

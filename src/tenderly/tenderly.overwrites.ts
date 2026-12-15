@@ -1,3 +1,5 @@
+import { hash } from 'node:crypto'
+
 import { memoize } from '@lifi/memoize'
 import { ChainId, ErrorCode } from '@lifi/types'
 import { LifiError } from '@tenderlysim/common'
@@ -122,10 +124,9 @@ const cachedMappingInfo = memoize(fetchMappingInfo, {
   promise: true,
   maxAge: 24 * 60 * 60 * 1000, // 24h
   max: 1000, // least recently used entries are dropped beyond this
-  // Key on values, not on the config object's identity. The access key is part
-  // of the key so one credential's failed project lookup never fails another's.
+  // Isolate project lookups without keeping the credential in the 24h cache.
   normalizer: ([{ accessKey, user, project }, chainId, tokenAddress]) =>
-    JSON.stringify([accessKey, user, project, chainId, tokenAddress]),
+    JSON.stringify([hash('sha256', accessKey), user, project, chainId, tokenAddress]),
 })
 
 const raceWithTimeout = <T>(

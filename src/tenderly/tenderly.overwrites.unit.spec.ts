@@ -54,6 +54,22 @@ describe('getTokenOverwrite', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 
+  it('isolates successful project lookups by credential', async () => {
+    get.mockImplementation(async (url: string) =>
+      url.includes('public-contracts')
+        ? { data: {} }
+        : { data: { contract: { data: { states } } } }
+    )
+    const params = overwriteParams('0xabc123')
+    await getTokenOverwrite(config('first'))(params)
+    await getTokenOverwrite(config('second'))(params)
+    await getTokenOverwrite(config('first'))(params)
+
+    expect(get).toHaveBeenCalledTimes(4)
+    expect(get.mock.calls[1][1].headers['X-Access-Key']).toBe('first')
+    expect(get.mock.calls[3][1].headers['X-Access-Key']).toBe('second')
+  })
+
   it('does not share a failed lookup across access keys', async () => {
     // Public lookup misses; the project lookup fails for the bad key only.
     get.mockImplementation(

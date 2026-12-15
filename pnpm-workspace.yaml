@@ -7,7 +7,6 @@ overrides:
 allowBuilds:
   '@parcel/watcher': false
   '@swc/core': false
-  es5-ext: false
 
 minimumReleaseAgeExclude:
   - '@tsrs/darwin-arm64@7.1.0-rc.3'

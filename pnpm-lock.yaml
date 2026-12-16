@@ -193,8 +193,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       '@lifi/types':
-        specifier: 19.0.0
-        version: 19.0.0
+        specifier: ^20.3.0
+        version: 20.5.0
       pino:
         specifier: ^10.3.1
         version: 10.3.1
@@ -691,8 +691,8 @@ packages:
     resolution: {integrity: sha512-oVxZcKPF5YF9DCr64HkDI+4sAQdWT7O9a2N+J6jEXS8uwseFghaFBT+VNgxNZyudqN6rIM/rojWL5XKmpiK+Jg==}
     engines: {node: '>=24'}
 
-  '@lifi/types@19.0.0':
-    resolution: {integrity: sha512-ejfwohrnbsIXuWWu67DDVk/4RzHb+CCvZM7hLorRQHMIUUzwUUiiial17LaHSyDGT8HgYq8+puv6LcY9DdXcLw==}
+  '@lifi/types@20.5.0':
+    resolution: {integrity: sha512-8KkzqZlLtH64F2ojljrfEQisyU7XdtBK2MbUsDUVdNIE1SCuN1EPDJxL2sPhadVroCTQq8KcnkBQikpDUp5K/A==}
 
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
@@ -3997,7 +3997,7 @@ snapshots:
 
   '@lifi/memoize@0.1.0': {}
 
-  '@lifi/types@19.0.0': {}
+  '@lifi/types@20.5.0': {}
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:

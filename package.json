@@ -61,7 +61,7 @@
   },
   "packageManager": "pnpm@12.29.0",
   "dependencies": {
-    "@lifi/memoize": "0.1.0",
+    "@lifi/memoize": "0.2.1",
     "@lifi/types": "^20.3.0",
     "pino": "^10.3.1"
   }

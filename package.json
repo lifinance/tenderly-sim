@@ -45,7 +45,6 @@
     "@commitlint/config-conventional": "^20.5.0",
     "@swc/jest": "^0.2.39",
     "@types/jest": "^30.0.0",
-    "@types/memoizee": "^0.4.12",
     "@types/node": "^26.6.6",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
@@ -62,8 +61,8 @@
   },
   "packageManager": "pnpm@12.29.0",
   "dependencies": {
+    "@lifi/memoize": "0.1.0",
     "@lifi/types": "^20.3.0",
-    "memoizee": "^0.4.17",
     "pino": "^10.3.1"
   }
 }

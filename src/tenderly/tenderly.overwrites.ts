@@ -1,7 +1,8 @@
+import { memoize } from '@lifi/memoize'
 import { ChainId, ErrorCode } from '@lifi/types'
 import { LifiError } from '@tenderlysim/common'
 import { logger } from '@tenderlysim/logger'
-import memoizee from 'memoizee'
+import { hash } from 'node:crypto'
 
 import {
   encodeContractStates,
@@ -87,7 +88,7 @@ const toComplete = (
     ? { approval: info.approval, balance: info.balance }
     : undefined
 
-// Rejects when states are missing or incomplete so memoizee evicts the entry
+// Rejects when states are missing or incomplete so the cache evicts the entry
 // and neither caches broken results for 24h nor retains raw State[] in memory.
 const fetchMappingInfo = async (
   tenderlyConfig: TenderlyConfig,
@@ -118,14 +119,19 @@ const fetchMappingInfo = async (
   )
 }
 
-const cachedMappingInfo = memoizee(fetchMappingInfo, {
+const cachedMappingInfo = memoize(fetchMappingInfo, {
   promise: true,
   maxAge: 24 * 60 * 60 * 1000, // 24h
   max: 1000, // least recently used entries are dropped beyond this
-  // Key on values, not on the config object's identity. The access key is part
-  // of the key so one credential's failed project lookup never fails another's.
+  // Isolate project lookups without keeping the credential in the 24h cache.
   normalizer: ([{ accessKey, user, project }, chainId, tokenAddress]) =>
-    JSON.stringify([accessKey, user, project, chainId, tokenAddress]),
+    JSON.stringify([
+      hash('sha256', accessKey),
+      user,
+      project,
+      chainId,
+      tokenAddress,
+    ]),
 })
 
 const raceWithTimeout = <T>(
@@ -200,16 +206,7 @@ const resolveTokenMappings = async (
     tenderlyConfig,
     chainId,
     tokenImplementationAddress
-  ).catch((err: unknown) => {
-    // memoizee only evicts a rejected entry on the next tick; evict it now so
-    // an immediate retry makes a new request.
-    cachedMappingInfo.delete(
-      tenderlyConfig,
-      chainId,
-      tokenImplementationAddress
-    )
-    throw err
-  })
+  )
   // Prevent unhandled rejection if caller's timeout wins the race.
   sharedPromise.catch(() => {})
 

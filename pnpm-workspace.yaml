@@ -9,7 +9,7 @@ allowBuilds:
   '@swc/core': false
 
 minimumReleaseAgeExclude:
-  - '@lifi/memoize@0.1.0'
+  - '@lifi/memoize@0.2.1'
   - '@tsrs/darwin-arm64@7.1.0-rc.3'
   - '@tsrs/darwin-x64@7.1.0-rc.3'
   - '@tsrs/linux-arm64-gnu@7.1.0-rc.3'

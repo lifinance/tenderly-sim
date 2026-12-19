@@ -1,8 +1,9 @@
 import { ChainId } from '@lifi/types'
+import { describe, expect, it, mock } from 'bun:test'
 
 import { getTransactionDetails } from './tenderly.api'
 
-jest.mock('@tenderlysim/http', () => {
+await mock.module('@tenderlysim/http', () => {
   return {
     http: () => ({
       get: (url: string) => {
@@ -54,7 +55,7 @@ describe('Tenderly', () => {
     ]
 
     it.each(failedRequestCases)(
-      'should return the $expected error',
+      'should return the expected error for %o',
       async ({ value, expected }) => {
         const result = await getTransactionDetails({} as any)(
           value.hash,

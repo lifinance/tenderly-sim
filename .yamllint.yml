@@ -1,7 +1,6 @@
 extends: default
 
 ignore: |
-  pnpm-lock.yaml
   node_modules
 
 rules:

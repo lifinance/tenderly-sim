@@ -1,3 +1,5 @@
+import { keccak_256 } from '@noble/hashes/sha3.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { createHash, getHashes } from 'node:crypto'
 
 import { State } from './tenderly.types.contract'
@@ -38,7 +40,10 @@ const hashAddressAndSlot = (address: string, slotHex: string): string => {
   const buf = Buffer.alloc(64)
   buf.write(address.slice(2), 12, 20, 'hex')
   buf.write(slotHex, 32, 32, 'hex')
-  return createHash('keccak-256').update(buf).digest('hex')
+  // Bun's node:crypto lacks Keccak. SHA3-256 uses different padding.
+  return HAS_KECCAK_256
+    ? createHash('keccak-256').update(buf).digest('hex')
+    : bytesToHex(keccak_256(buf))
 }
 
 const encodeAmountWord = (
@@ -57,7 +62,6 @@ const canEncodeLocally = (
   ownerAddress: string,
   spenderAddress: string
 ): boolean =>
-  HAS_KECCAK_256 &&
   approval.slotHex !== undefined &&
   balance.slotHex !== undefined &&
   ADDRESS_REGEX.test(ownerAddress) &&

@@ -33,7 +33,7 @@ export const getTokenContract =
       })
       return result.data.contract
     } catch (e) {
-      logger.warn(`[tenderly] getTokenContract failed ${e}`)
+      logger.warn(`[tenderly] getTokenContract failed ${String(e)}`)
       return undefined
     }
   }
@@ -51,7 +51,7 @@ export const getPublicTokenContract = async (
     )
     return result.data
   } catch (e) {
-    logger.warn(`[tenderly] getPublicTokenContract failed ${e}`)
+    logger.warn(`[tenderly] getPublicTokenContract failed ${String(e)}`)
     return undefined
   }
 }

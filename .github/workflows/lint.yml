@@ -11,25 +11,65 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
-      - run: pnpm check:types
+      - name: Check types (TSRS authoritative)
+        id: types
+        run: |
+          day=$(date -u +%Y%m%d)
+          if (( day < 20261219 || day > 20261225 )); then
+            exec bun run check:types
+          fi
+
+          out="$RUNNER_TEMP/typechecks"
+          mkdir -p "$out"
+          echo "shadow=true" >> "$GITHUB_OUTPUT"
+          measure() {
+            local name=$1 start code=0
+            shift
+            start=${EPOCHREALTIME/./}
+            "$@" > "$out/$name.stdout" 2> "$out/$name.stderr" || code=$?
+            echo "- $name: exit $code in $(( (${EPOCHREALTIME/./} - start) / 1000 )) ms" | tee -a "$GITHUB_STEP_SUMMARY" "$out/results.txt"
+            cat "$out/$name.stdout" "$out/$name.stderr"
+            return "$code"
+          }
+
+          tsrs=0
+          shadow=0
+          measure tsrs bun run --silent check:types || tsrs=$?
+          measure bun bun check --no-script --no-pretty --all || shadow=$?
+          # Both tools write diagnostics to stdout. Bun's timing banner is on stderr.
+          diff -u "$out/tsrs.stdout" "$out/bun.stdout" > "$out/diagnostics.diff" || true
+          if (( (tsrs == 0) != (shadow == 0) )) || [[ -s "$out/diagnostics.diff" ]]; then
+            echo "::warning::Bun and TSRS disagree; see the typechecks artifact"
+            echo "Bun and TSRS disagree." >> "$GITHUB_STEP_SUMMARY"
+            cat "$out/diagnostics.diff"
+          else
+            echo "Bun and TSRS agree on status and diagnostics." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$tsrs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.types.outputs.shadow == 'true'
+        continue-on-error: true
+        with:
+          name: typechecks
+          path: ${{ runner.temp }}/typechecks
 
   circular-dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
-      - run: pnpm check:circular-deps
+      - run: bun run check:circular-deps
 
   eslint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
-      - run: pnpm run lint
+      - run: bun run lint
 
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
-      - run: pnpm run format:check
+      - run: bun run format:check

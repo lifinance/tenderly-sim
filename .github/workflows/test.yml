@@ -7,18 +7,50 @@ on:
 jobs:
   unit:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
       - name: Unit Tests
-        run: pnpm test:unit
+        run: bun run test:unit
 
   integration:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
       - name: Integration Tests
-        run: pnpm test:int
+        run: bun run test:int
+
+  consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/install
+      - run: bun run build
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Exercise the packed library in an isolated Node consumer
+        run: |
+          bun pm pack --ignore-scripts --filename "$RUNNER_TEMP/tenderlysim.tgz"
+          cd "$(mktemp -d)"
+          echo '{"private":true}' > package.json
+          bun add --ignore-scripts "$RUNNER_TEMP/tenderlysim.tgz"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { createRequire } from 'node:module'
+          import { getStateOverwrites, getTransactionDetails, simulate } from '@lifi/tenderlysim'
+          const require = createRequire(import.meta.url)
+          const pkg = require('@lifi/tenderlysim/package.json')
+          assert.equal(pkg.name, '@lifi/tenderlysim')
+          const cjs = require('@lifi/tenderlysim')
+          assert.equal(cjs.simulate, simulate)
+          assert.equal(cjs.getTransactionDetails, getTransactionDetails)
+          assert.equal(cjs.getStateOverwrites, getStateOverwrites)
+          const overrides = await getStateOverwrites({})(
+            { senderTokenBalanceAndApproval: false, senderNativeBalance: true },
+            { ownerAddress: '0x1' }
+          )
+          assert.ok(BigInt(overrides['0x1'].balance) > 0n)
+          JS

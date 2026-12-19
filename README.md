@@ -135,11 +135,40 @@ which results in the following response:
 
 ### Development
 
+Use Bun 1.5.0 (pinned in `package.json`) for development and CI. The npm
+package still supports Node 26+ and does not require Bun.
+
+```sh
+bun install --frozen-lockfile
+bun test                    # all tests, HTTP mocked
+bun run test:unit
+bun run test:int
+bun run check:types         # TSRS 7.1.0, authoritative
+bun run check:circular-deps
+bun run lint                # type-aware; bun run lint:fix to fix
+bun run format:check        # bun fmt to format
+bun run build               # CommonJS bundle and TypeScript declarations
+bun pm pack --ignore-scripts
+```
+
+`bun run demo` makes live requests. Use only a local configuration and never
+commit a Tenderly access key.
+
+From December 19 through 25, 2026 (UTC), CI also runs
+`bun check --no-script --no-pretty --all`. Compare exit status and timings in
+the job summary and raw diagnostics in the `typechecks` artifact. Only TSRS
+gates type checking. For a local TypeScript reference, run
+`bun run tsc --noEmit --pretty false`.
+
+Tag releases with `bun run release` or `bun run release:beta`. The publish
+workflow packs the library with Bun and runs the npm CLI under Bun for trusted
+publishing with provenance.
+
 #### Update supported Chains
 
 The supported chains have to be matched between the chains [Tenderly supports](https://docs.tenderly.co/supported-networks) and the chain [LI.FI has types](https://github.com/lifinance/types/blob/main/src/chains/base.ts) for.
 
-- Run `pnpm update` to load the newest types version of LI.FI.
+- Run `bun update @lifi/types` to load the newest compatible version.
 
 - Visit the [Tenderly docs](https://docs.tenderly.co/supported-networks) to see what chains were added
 

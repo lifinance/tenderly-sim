@@ -5,10 +5,8 @@
     "module": "commonjs",
     "outDir": "./build",
     "rootDir": "./",
-    "sourceMap": true,
-    "inlineSources": true,
-    "sourceRoot": "/",
     "esModuleInterop": true,
+    "isolatedModules": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "noUnusedLocals": true,
@@ -17,7 +15,7 @@
     "strictFunctionTypes": true,
     "skipLibCheck": true,
     "strict": true,
-    "types": ["jest", "node"],
+    "types": ["node"],
     "allowJs": false,
     "checkJs": false,
     "declaration": true,
@@ -26,8 +24,5 @@
       "@tenderlysim/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*"],
-  "ts-node": {
-    "require": ["tsconfig-paths/register"]
-  }
+  "include": ["src/**/*"]
 }

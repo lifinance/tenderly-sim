@@ -30,9 +30,9 @@
     "lint": "bun lint --no-script --type-aware",
     "lint:fix": "bun lint --no-script --type-aware --fix",
     "check:types": "tsrs --noEmit --pretty false",
-    "check:circular-deps": "madge --circular --extensions ts --ts-config tsconfig.json src",
-    "release": "standard-version -a",
-    "release:beta": "standard-version -a --prerelease beta --skip.changelog",
+    "check:circular-deps": "bun lint --no-script --tsconfig tsconfig.json --deny import/no-cycle src",
+    "release": "commit-and-tag-version -a",
+    "release:beta": "commit-and-tag-version -a --prerelease beta --skip.changelog",
     "format": "bun fmt",
     "format:check": "bun fmt --check"
   },
@@ -41,15 +41,17 @@
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@commitlint/cli": "^20.5.0",
-    "@commitlint/config-conventional": "^20.5.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@types/bun": "1.5.0",
     "@types/node": "^26.6.6",
+    "commit-and-tag-version": "^13.6.0",
     "husky": "^9.1.7",
-    "madge": "^8.0.0",
-    "standard-version": "^9.5.0",
     "tsrs": "7.1.0",
     "typescript": "^6.0.2"
+  },
+  "overrides": {
+    "@conventional-changelog/git-client@3.1.0": "3.1.2"
   },
   "packageManager": "bun@1.5.0",
   "trustedDependencies": [],

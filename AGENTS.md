@@ -30,7 +30,7 @@ bun run test:int              # *.int.spec.ts (HTTP is mocked)
 bun run lint                  # type-aware; bun run lint:fix to fix
 bun run format:check          # bun fmt to fix
 bun run check:types           # TSRS 7.1.0 --noEmit
-bun run check:circular-deps   # madge
+bun run check:circular-deps   # Bun lint: import/no-cycle
 ```
 
 CI also exercises the packed library on Node. The temporary `bun check` comparison through
@@ -47,7 +47,7 @@ None. The library reads no environment variables: callers pass a `TenderlyConfig
 - Conventional commits, enforced by commitlint in the husky `commit-msg` hook. The `pre-commit` hook runs
   `bun test`.
 - Bun fmt (`.oxfmtrc.json`): no semicolons, single quotes, ES5 trailing commas, 80 columns.
-- Releases: `bun run release` runs standard-version, which bumps `package.json`, updates `CHANGELOG.md` and
+- Releases: `bun run release` runs commit-and-tag-version, which bumps `package.json`, updates `CHANGELOG.md` and
   creates the tag; `bun run release:beta` does the same without touching `CHANGELOG.md`. Pushing a `vX.Y.Z` tag (or `-alpha.N` / `-beta.N`) runs
   `.github/workflows/publish.yaml`, which creates the GitHub release and publishes to npm.
 - Supported chains live in `TENDERLY_CHAINS` in `tenderly.config.ts`, in the order of the Tenderly docs.

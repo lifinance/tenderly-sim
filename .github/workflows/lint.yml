@@ -35,7 +35,8 @@ jobs:
           tsrs=0
           shadow=0
           measure tsrs bun run --silent check:types || tsrs=$?
-          measure bun bun check --no-script --no-pretty --all || shadow=$?
+          # CORE-2686: avoid duplicate ::error annotations in the shadow diff.
+          measure bun env -u GITHUB_ACTIONS bun check --no-script --no-pretty --all || shadow=$?
           # Both tools write diagnostics to stdout. Bun's timing banner is on stderr.
           diff -u "$out/tsrs.stdout" "$out/bun.stdout" > "$out/diagnostics.diff" || true
           if (( (tsrs == 0) != (shadow == 0) )) || [[ -s "$out/diagnostics.diff" ]]; then

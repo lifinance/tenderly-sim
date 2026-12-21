@@ -10,12 +10,12 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - '@lifi/memoize@0.2.1'
-  - '@tsrs/darwin-arm64@7.1.0-rc.3'
-  - '@tsrs/darwin-x64@7.1.0-rc.3'
-  - '@tsrs/linux-arm64-gnu@7.1.0-rc.3'
-  - '@tsrs/linux-arm64-musl@7.1.0-rc.3'
-  - '@tsrs/linux-x64-gnu@7.1.0-rc.3'
-  - '@tsrs/linux-x64-musl@7.1.0-rc.3'
-  - '@tsrs/win32-arm64@7.1.0-rc.3'
-  - '@tsrs/win32-x64@7.1.0-rc.3'
-  - tsrs@7.1.0-rc.3
+  - '@tsrs/darwin-arm64@7.1.0'
+  - '@tsrs/darwin-x64@7.1.0'
+  - '@tsrs/linux-arm64-gnu@7.1.0'
+  - '@tsrs/linux-arm64-musl@7.1.0'
+  - '@tsrs/linux-x64-gnu@7.1.0'
+  - '@tsrs/linux-x64-musl@7.1.0'
+  - '@tsrs/win32-arm64@7.1.0'
+  - '@tsrs/win32-x64@7.1.0'
+  - tsrs@7.1.0

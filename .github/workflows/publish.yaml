@@ -33,23 +33,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        name: Install pnpm
-        with:
-          run_install: false
-      - name: Setup .npmrc file to publish to npm
-        uses: actions/setup-node@v4
-        with:
-          cache: "pnpm"
-          node-version-file: .nvmrc
-          registry-url: "https://registry.npmjs.org"
-      - name: Install dependencies
-        uses: ./.github/actions/install
-      - name: Build
-        run: pnpm build
-      - name: Test
-        run: pnpm test
+      - uses: ./.github/actions/install
+      - run: bun run check:types
+      - run: bun test
+      - run: bun run build
+      - name: Pack with Bun
+        run: bun pm pack --ignore-scripts --filename "$RUNNER_TEMP/tenderlysim.tgz"
+      # Bun's publisher does not expose --provenance. Run the npm CLI under Bun for OIDC.
       - name: Publish to npm
+        env:
+          DIST_TAG: ${{ contains(github.ref_name, 'alpha') && 'alpha' || contains(github.ref_name, 'beta') && 'beta' || 'latest' }}
         run: |
-          pnpm publish --no-git-checks --access public --provenance \
-          ${{ contains(github.ref_name, 'alpha') && '--tag alpha' || contains(github.ref_name, 'beta') && '--tag beta' || '' }}
+          bun x --bun --package npm@12.2.3 npm publish "$RUNNER_TEMP/tenderlysim.tgz" \
+            --ignore-scripts --access public --provenance --tag "$DIST_TAG"

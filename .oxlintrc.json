@@ -1,5 +1,4 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "import", "jest"],
   "env": {
     "es2022": true,
@@ -85,9 +84,6 @@
   "overrides": [
     {
       "files": ["**/*.spec.ts"],
-      "env": {
-        "jest": true
-      },
       "rules": {
         "jest/consistent-test-it": [
           "error",

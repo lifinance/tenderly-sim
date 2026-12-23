@@ -1,0 +1,25 @@
+[install]
+minimumReleaseAge = 604800
+minimumReleaseAgeExcludes = [
+  "@lifi/memoize",
+  "@types/bun",
+  "bun-types",
+  "tsrs",
+  "@tsrs/darwin-arm64",
+  "@tsrs/darwin-x64",
+  "@tsrs/linux-arm64-gnu",
+  "@tsrs/linux-arm64-musl",
+  "@tsrs/linux-x64-gnu",
+  "@tsrs/linux-x64-musl",
+  "@tsrs/win32-arm64",
+  "@tsrs/win32-x64",
+]
+
+[run]
+bun = true
+
+[test]
+root = "src"
+isolate = true
+timeout = 60000
+coverageThreshold = { functions = 0.26, lines = 0.43, statements = 0.43 }

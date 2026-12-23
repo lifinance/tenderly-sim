@@ -21,48 +21,44 @@
   ],
   "scripts": {
     "prepare": "husky",
-    "build": "tsrs --project tsconfig.build.json && pnpm resolve-tspaths",
-    "demo": "node -r ts-node/register src/demo.ts",
+    "build": "bun run clean && tsrs --project tsconfig.build.json && bun build src/index.ts --target=node --format=cjs --packages=external --sourcemap=linked --outdir=build/src",
+    "demo": "bun src/demo.ts",
     "clean": "rm -rf ./build",
-    "test": "jest",
-    "test:unit": "pnpm test .unit.spec.ts",
-    "test:int": "pnpm test .int.spec.ts",
-    "lint": "oxlint --type-aware",
-    "lint:fix": "oxlint --type-aware --fix",
-    "check:types": "tsrs --noEmit --esModuleInterop",
-    "check:circular-deps": "madge --circular $(find ./src -name '*.ts')",
-    "release": "standard-version -a",
-    "release:beta": "standard-version -a --prerelease beta --skip.changelog",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "test": "bun test",
+    "test:unit": "bun test .unit.spec.ts",
+    "test:int": "bun test .int.spec.ts",
+    "lint": "bun lint --no-script --type-aware",
+    "lint:fix": "bun lint --no-script --type-aware --fix",
+    "check:types": "tsrs --noEmit --pretty false",
+    "check:circular-deps": "bun lint --no-script --tsconfig tsconfig.json --deny import/no-cycle src",
+    "release": "commit-and-tag-version -a",
+    "release:beta": "commit-and-tag-version -a --prerelease beta --skip.changelog",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
   },
   "engines": {
     "node": ">=26"
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@commitlint/cli": "^20.5.0",
-    "@commitlint/config-conventional": "^20.5.0",
-    "@swc/jest": "^0.2.39",
-    "@types/jest": "^30.0.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/bun": "1.5.0",
     "@types/node": "^26.6.6",
+    "commit-and-tag-version": "^13.6.0",
     "husky": "^9.1.7",
-    "jest": "^30.5.2",
-    "madge": "^8.0.0",
-    "oxfmt": "^0.76.0",
-    "oxlint": "^1.91.0",
-    "oxlint-tsgolint": "^7.0.2006",
-    "resolve-tspaths": "^0.8.23",
-    "standard-version": "^9.5.0",
-    "ts-node": "^10.9.2",
-    "tsconfig-paths": "^4.2.0",
-    "tsrs": "7.1.0-rc.3",
+    "tsrs": "7.1.0",
     "typescript": "^6.0.2"
   },
-  "packageManager": "pnpm@12.29.0",
+  "overrides": {
+    "@conventional-changelog/git-client@3.1.0": "3.1.2"
+  },
+  "packageManager": "bun@1.5.0",
+  "trustedDependencies": [],
   "dependencies": {
     "@lifi/memoize": "0.2.1",
     "@lifi/types": "^20.3.0",
+    "@noble/hashes": "^2.5.0",
     "pino": "^10.3.1"
   }
 }

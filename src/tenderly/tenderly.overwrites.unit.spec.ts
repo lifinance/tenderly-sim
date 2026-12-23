@@ -1,12 +1,13 @@
 import { ChainId } from '@lifi/types'
+import { beforeEach, describe, expect, it, mock } from 'bun:test'
 
 import { getTokenOverwrite } from './tenderly.overwrites'
 import { simulate } from './tenderly.simulate'
 
-const get = jest.fn()
-const post = jest.fn()
+const get = mock()
+const post = mock()
 
-jest.mock('@tenderlysim/http', () => ({
+await mock.module('@tenderlysim/http', () => ({
   http: () => ({ get, post }),
 }))
 
